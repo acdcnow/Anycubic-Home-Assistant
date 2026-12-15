@@ -18,6 +18,7 @@ from custom_components.anycubic_cloud.filament import (
     history_estimate,
     is_abrasive,
     job_grams_required,
+    map_paints_to_slots,
     mm_to_grams,
     normalise_job_name,
     remaining_grams,
@@ -1500,6 +1501,7 @@ class TestLanJobsAreCharged:
 
         # Printing over LAN: slot 2 feeds the job.
         with (
+            patch.object(type(c), "lan_is_connected", PropertyMock(return_value=True)),
             patch.object(type(printer), "latest_project", PropertyMock(return_value=self._running(seen_job_id))),
             patch.object(type(printer), "latest_project_print_in_progress", PropertyMock(return_value=True)),
             patch.object(type(printer), "primary_multi_color_box_loaded_slot", PropertyMock(return_value=1)),
@@ -1556,3 +1558,487 @@ class TestLanJobsAreCharged:
         c = await self._watch_then_finish(hass, mock_entry, mock_api, seen_job_id=119231778)
 
         assert "Spectacular Wolt (1)_plate(01)_PLA_0.2_45s" in c._filament.get("jobs", {})
+
+
+class TestKobra4LanJobsHaveNoId:
+    """#45: a Kobra 4 names every LAN print -1, sometimes as text. Charging by
+    id took the first LAN print and refused every one after it, and the -1 it
+    left behind made the cloud's newest job -- billed long before -- look new
+    the moment the printer went back to the cloud, so it was billed again."""
+
+    CLOUD_JOB = 131189709
+
+    def _project(self, job_id, filename="pernafinal.gcode"):
+        from unittest.mock import MagicMock
+
+        project = MagicMock()
+        project.id = job_id
+        project.gcode_name = filename
+        project.slice_material_info_list = None
+        return project
+
+    @staticmethod
+    def _record(filename, usage_mm, task_id="-1"):
+        return {
+            "task_id": task_id,
+            "supplies_usage_mm": usage_mm,
+            "print_status": 2,
+            "state": "finished",
+            "filename": filename,
+        }
+
+    async def _lan_print(self, c, printer, filename, usage_mm, task_id=-1, record_id="-1"):
+        """One LAN print, watched running and then seen finished."""
+        from unittest.mock import PropertyMock, patch
+
+        before = getattr(printer, "lan_last_job", None)
+        with (
+            patch.object(type(c), "lan_is_connected", PropertyMock(return_value=True)),
+            patch.object(type(printer), "latest_project", PropertyMock(return_value=self._project(task_id, filename))),
+            patch.object(type(printer), "latest_project_print_in_progress", PropertyMock(return_value=True)),
+            patch.object(type(printer), "primary_multi_color_box_loaded_slot", PropertyMock(return_value=1)),
+            patch.object(type(printer), "lan_last_job", PropertyMock(return_value=before), create=True),
+        ):
+            await c._async_update_filament()
+
+        record = self._record(filename, usage_mm, record_id)
+        self._monkeypatch.setattr(type(printer), "lan_last_job", PropertyMock(return_value=record), raising=False)
+        with (
+            patch.object(type(c), "lan_is_connected", PropertyMock(return_value=True)),
+            patch.object(type(printer), "latest_project", PropertyMock(return_value=None)),
+            patch.object(type(printer), "latest_project_print_in_progress", PropertyMock(return_value=False)),
+            patch.object(type(printer), "primary_multi_color_box_loaded_slot", PropertyMock(return_value=-1)),
+        ):
+            await c._async_update_filament()
+            await c._async_update_filament()
+
+    async def _cloud_finished(self, c, printer, job_id, usage_mm, seen_running=False):
+        from unittest.mock import PropertyMock, patch
+
+        project = self._project(job_id, "Zoro.gcode")
+        if seen_running:
+            with (
+                patch.object(type(printer), "latest_project", PropertyMock(return_value=project)),
+                patch.object(type(printer), "latest_project_print_in_progress", PropertyMock(return_value=True)),
+                patch.object(type(printer), "primary_multi_color_box_loaded_slot", PropertyMock(return_value=1)),
+            ):
+                await c._async_update_filament()
+        with (
+            patch.object(type(printer), "latest_project", PropertyMock(return_value=project)),
+            patch.object(type(printer), "latest_project_print_in_progress", PropertyMock(return_value=False)),
+            patch.object(type(printer), "latest_project_supplies_usage", PropertyMock(return_value=usage_mm)),
+            patch.object(type(printer), "primary_multi_color_box_loaded_slot", PropertyMock(return_value=1)),
+        ):
+            await c._async_update_filament()
+
+    async def _setup(self, hass, mock_entry, mock_api, monkeypatch):
+        from unittest.mock import PropertyMock
+
+        from helpers import setup_entry
+
+        await setup_entry(hass, mock_entry)
+        _, printer = mock_api
+        # The printer is a real one: monkeypatch puts its class back afterwards.
+        self._monkeypatch = monkeypatch
+        monkeypatch.setattr(type(printer), "lan_last_job", PropertyMock(return_value=None), raising=False)
+        return mock_entry.runtime_data, printer
+
+    @staticmethod
+    def _used(c):
+        from helpers import PRINTER_ID
+
+        return c._filament_slot_state(PRINTER_ID, 1).get("filament_used_g", 0.0)
+
+    async def test_every_lan_print_is_charged_not_only_the_first(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+
+        await self._lan_print(c, printer, "pernafinal.gcode", 10000.0)
+        first = self._used(c)
+        await self._lan_print(c, printer, "BaseFinalFinal.gcode", 5000.0)
+
+        assert first > 0
+        assert self._used(c) == pytest.approx(first * 1.5, rel=0.01)
+
+    async def test_the_same_file_printed_twice_is_charged_twice(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        """Its finished record reads identically both times."""
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+
+        await self._lan_print(c, printer, "pernafinal.gcode", 10000.0)
+        first = self._used(c)
+        await self._lan_print(c, printer, "pernafinal.gcode", 10000.0)
+
+        assert self._used(c) == pytest.approx(first * 2, rel=0.01)
+
+    async def test_a_lan_print_never_seen_running_is_not_charged(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        from unittest.mock import PropertyMock, patch
+
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+        monkeypatch.setattr(type(printer), "lan_last_job", PropertyMock(return_value=self._record("old.gcode", 10000.0)))
+        with (
+            patch.object(type(c), "lan_is_connected", PropertyMock(return_value=True)),
+            patch.object(type(printer), "latest_project", PropertyMock(return_value=None)),
+        ):
+            await c._async_update_filament()
+
+        assert self._used(c) == 0.0
+
+    async def test_going_back_to_the_cloud_does_not_rebill_its_last_job(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+
+        await self._cloud_finished(c, printer, self.CLOUD_JOB, 10000.0)
+        after_cloud = self._used(c)
+        await self._lan_print(c, printer, "pernafinal.gcode", 5000.0)
+        await self._lan_print(c, printer, "BaseFinalFinal.gcode", 5000.0)
+        after_lan = self._used(c)
+
+        # Back in the cloud, which still reports the job it had last.
+        await self._cloud_finished(c, printer, self.CLOUD_JOB, 10000.0)
+
+        assert after_lan == pytest.approx(after_cloud * 2, rel=0.01)
+        assert self._used(c) == after_lan
+
+    async def test_a_memory_spoilt_by_2_9_7_does_not_rebill_an_old_job(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        from helpers import PRINTER_ID
+
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+        c._filament.setdefault("printers", {})[str(PRINTER_ID)] = {"last_job_id": -1}
+
+        await self._cloud_finished(c, printer, self.CLOUD_JOB, 10000.0)
+        assert self._used(c) == 0.0
+
+        # The memory is sound again, so the next cloud job is charged as ever.
+        await self._cloud_finished(c, printer, self.CLOUD_JOB + 1, 10000.0)
+        assert self._used(c) > 0
+
+    async def test_a_spoilt_memory_still_charges_a_job_watched_running(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        from helpers import PRINTER_ID
+
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+        c._filament.setdefault("printers", {})[str(PRINTER_ID)] = {"last_job_id": -1}
+
+        await self._cloud_finished(c, printer, self.CLOUD_JOB, 10000.0, seen_running=True)
+
+        assert self._used(c) > 0
+
+    async def test_a_lan_job_the_cloud_reports_later_is_not_charged_twice(
+        self, hass, mock_entry, mock_api, monkeypatch
+    ) -> None:
+        """A Kobra S1 does give LAN prints a real id."""
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+
+        await self._lan_print(c, printer, "wolt.gcode", 10000.0, task_id=614707220, record_id=614707220)
+        once = self._used(c)
+        await self._cloud_finished(c, printer, 614707220, 10000.0)
+
+        assert once > 0
+        assert self._used(c) == once
+
+    async def test_the_charged_list_stays_short(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        from helpers import PRINTER_ID
+
+        from custom_components.anycubic_cloud.const import CHARGED_JOB_IDS_KEPT
+
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+        for job_id in range(1, CHARGED_JOB_IDS_KEPT + 6):
+            await self._cloud_finished(c, printer, job_id, 100.0)
+
+        charged = c._filament["printers"][str(PRINTER_ID)]["charged_job_ids"]
+        assert charged == list(range(6, CHARGED_JOB_IDS_KEPT + 6))
+
+
+class TestTheSlotThatFedTheJob:
+    """#40: a Kobra 4 retracts before the end of a print and reports its idle
+    slot for ~15 s while the job still reads printing. Charging the slot loaded
+    at the end put 3 of 4 LAN prints from slot 4 on slot 1."""
+
+    FILENAME = "petg_test.gcode"
+
+    async def _setup(self, hass, mock_entry, mock_api, monkeypatch):
+        from unittest.mock import PropertyMock
+
+        from helpers import setup_entry
+
+        await setup_entry(hass, mock_entry)
+        _, printer = mock_api
+        monkeypatch.setattr(type(printer), "lan_last_job", PropertyMock(return_value=None), raising=False)
+        self._monkeypatch = monkeypatch
+        return mock_entry.runtime_data, printer
+
+    async def _running(self, c, printer, slot, used_mm):
+        """One refresh of a running LAN print."""
+        from unittest.mock import MagicMock, PropertyMock, patch
+
+        project = MagicMock(id=-1, gcode_name=self.FILENAME, slice_material_info_list=None)
+        with (
+            patch.object(type(c), "lan_is_connected", PropertyMock(return_value=True)),
+            patch.object(type(printer), "latest_project", PropertyMock(return_value=project)),
+            patch.object(type(printer), "latest_project_print_in_progress", PropertyMock(return_value=True)),
+            patch.object(type(printer), "latest_project_supplies_usage", PropertyMock(return_value=used_mm)),
+            patch.object(type(printer), "primary_multi_color_box_loaded_slot", PropertyMock(return_value=slot)),
+        ):
+            await c._async_update_filament()
+
+    async def _finished(self, c, printer, used_mm, live_slot):
+        """The printer reports the print over, with its idle slot loaded."""
+        from unittest.mock import PropertyMock, patch
+
+        record = TestKobra4LanJobsHaveNoId._record(self.FILENAME, used_mm)
+        self._monkeypatch.setattr(type(printer), "lan_last_job", PropertyMock(return_value=record), raising=False)
+        with (
+            patch.object(type(c), "lan_is_connected", PropertyMock(return_value=True)),
+            patch.object(type(printer), "latest_project", PropertyMock(return_value=None)),
+            patch.object(type(printer), "latest_project_print_in_progress", PropertyMock(return_value=False)),
+            patch.object(type(printer), "primary_multi_color_box_loaded_slot", PropertyMock(return_value=live_slot)),
+        ):
+            await c._async_update_filament()
+
+    @staticmethod
+    def _used(c, slot):
+        from helpers import PRINTER_ID
+
+        return c._filament_slot_state(PRINTER_ID, slot).get("filament_used_g", 0.0)
+
+    async def test_the_retract_before_the_end_does_not_move_the_charge(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+
+        await self._running(c, printer, 3, 0.0)
+        await self._running(c, printer, 3, 120.0)
+        await self._running(c, printer, 3, 309.0)
+        # Retracted: still printing, idle slot loaded, nothing going through.
+        await self._running(c, printer, 0, 309.0)
+        await self._running(c, printer, 0, 309.0)
+        await self._finished(c, printer, 309.0, live_slot=0)
+
+        assert self._used(c, 3) > 0
+        assert self._used(c, 0) == 0.0
+
+    async def test_the_slot_that_fed_most_is_charged(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+
+        await self._running(c, printer, 1, 0.0)
+        await self._running(c, printer, 1, 50.0)
+        await self._running(c, printer, 2, 50.0)
+        await self._running(c, printer, 2, 900.0)
+        await self._finished(c, printer, 900.0, live_slot=1)
+
+        assert self._used(c, 2) > 0
+        assert self._used(c, 1) == 0.0
+
+    async def test_a_new_job_starts_from_its_own_slot(self, hass, mock_entry, mock_api, monkeypatch) -> None:
+        """What the last job fed must not decide the next one."""
+        c, printer = await self._setup(hass, mock_entry, mock_api, monkeypatch)
+
+        await self._running(c, printer, 2, 0.0)
+        await self._running(c, printer, 2, 900.0)
+        await self._finished(c, printer, 900.0, live_slot=0)
+        first = self._used(c, 2)
+
+        self.FILENAME = "second.gcode"
+        await self._running(c, printer, 3, 0.0)
+        await self._running(c, printer, 3, 100.0)
+        await self._finished(c, printer, 100.0, live_slot=0)
+
+        assert self._used(c, 2) == first
+        assert self._used(c, 3) > 0
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (123, 123),
+        ("131189709", 131189709),
+        (-1, None),
+        ("-1", None),
+        (0, None),
+        (None, None),
+        ("", None),
+        (True, None),
+        ("x", None),
+    ],
+)
+def test_only_a_real_job_id_names_a_job(raw, expected) -> None:
+    from custom_components.anycubic_cloud.coordinator import _real_job_id
+
+    assert _real_job_id(raw) == expected
+
+
+class TestMultiColourJobsFindTheirSlots:
+    """paint_index is the slicer's order, not the ACE slot (#47).
+
+    An ACE 2 Pro on a Kobra S1 read 0 g in slot 3 while the screen showed
+    plenty: multi-colour jobs had their grams charged by paint_index, which only
+    matches the slot when the file's colours sit in slot order.
+    """
+
+    SLOTS = {0: [255, 0, 0], 1: [0, 0, 255], 2: [255, 255, 255], 3: [0, 0, 0]}
+    MATERIALS = {0: "PLA", 1: "PLA", 2: "PLA", 3: "PETG"}
+
+    def _paints(self, *entries: tuple[int, list[int], float, str]) -> list[dict]:
+        return [
+            {"paint_index": index, "paint_color": colour, "filament_used": used, "material_type": material}
+            for index, colour, used, material in entries
+        ]
+
+    def test_each_material_goes_to_the_slot_holding_its_colour(self) -> None:
+        # The file lists white then red; the reels sit in slots 3 and 1.
+        paints = self._paints((0, [255, 255, 255], 30.0, "PLA"), (1, [255, 0, 0], 10.0, ";PLA"))
+
+        grams = attribute_job_to_slots(
+            supplies_usage_mm=13400,
+            paint_infos=paints,
+            slot_materials=self.MATERIALS,
+            slot_colours=self.SLOTS,
+        )
+
+        assert set(grams) == {2, 0}
+        assert grams[2] == pytest.approx(grams[0] * 3, rel=0.01)
+
+    def test_an_unmatched_colour_keeps_the_old_reading(self) -> None:
+        paints = self._paints((0, [1, 2, 3], 30.0, "PLA"), (1, [255, 0, 0], 10.0, "PLA"))
+
+        grams = attribute_job_to_slots(
+            supplies_usage_mm=13400, paint_infos=paints, slot_materials=self.MATERIALS, slot_colours=self.SLOTS
+        )
+
+        assert set(grams) == {0, 1}
+
+    def test_a_material_mismatch_is_not_a_match(self) -> None:
+        # Black is in slot 4, but it's PETG and the job wants black PLA.
+        assert (
+            map_paints_to_slots(
+                self._paints((0, [0, 0, 0], 5.0, "PLA"), (1, [255, 0, 0], 5.0, "PLA")),
+                self.SLOTS,
+                self.MATERIALS,
+            )
+            is None
+        )
+
+    def test_two_reels_of_one_colour_use_the_slicer_order_as_tiebreak(self) -> None:
+        slots = {0: [255, 255, 255], 1: [255, 255, 255], 2: [255, 0, 0]}
+        paints = self._paints((1, [255, 255, 255], 5.0, "PLA"), (0, [255, 0, 0], 5.0, "PLA"))
+
+        assert map_paints_to_slots(paints, slots) == {1: 1, 0: 2}
+
+    def test_ambiguous_or_colliding_matches_are_refused(self) -> None:
+        slots = {0: [255, 255, 255], 1: [255, 255, 255]}
+        # Same colour twice, neither paint_index among the candidates.
+        assert map_paints_to_slots(self._paints((5, [255, 255, 255], 5.0, "PLA")), slots) is None
+        # Two materials landing on one slot.
+        one = {0: [9, 9, 9]}
+        assert map_paints_to_slots(self._paints((0, [9, 9, 9], 5.0, "PLA"), (1, [9, 9, 9], 5.0, "PLA")), one) is None
+
+    @pytest.mark.parametrize(
+        ("paints", "slots"),
+        [
+            (None, SLOTS),
+            ([{"paint_index": 0, "paint_color": [255, 0, 0], "filament_used": 1.0}], None),
+            (["junk", {"paint_index": "x", "filament_used": 1.0}, {"paint_index": 1, "filament_used": 0}], SLOTS),
+            ([{"paint_index": 0, "paint_color": [255], "filament_used": 1.0}], SLOTS),
+            ([{"paint_index": 0, "paint_color": None, "filament_used": 1.0}], SLOTS),
+        ],
+    )
+    def test_nothing_usable_maps_nothing(self, paints, slots) -> None:
+        assert map_paints_to_slots(paints, slots) is None
+
+
+class TestPerSlotUsageSensor:
+    """The grams charged to each slot's reel, exposed for Spoolman (#31).
+
+    The counter already drove `ace_slot_N_filament_remaining`; these pin that
+    it is now an entity of its own, with the statistics Home Assistant needs
+    to take a delta across a print.
+    """
+
+    def _descriptions(self):
+        from custom_components.anycubic_cloud import sensor as sensor_module
+
+        return {
+            description.key: description
+            for name in dir(sensor_module)
+            if name.endswith("SENSOR_TYPES")
+            for description in getattr(sensor_module, name)
+        }
+
+    def test_each_slot_has_a_grams_meter(self) -> None:
+        from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
+        from homeassistant.const import UnitOfMass
+
+        descriptions = self._descriptions()
+
+        for slot_num in range(1, 5):
+            description = descriptions[f"ace_slot_{slot_num}_filament_used"]
+            assert description.native_unit_of_measurement == UnitOfMass.GRAMS
+            assert description.device_class == SensorDeviceClass.WEIGHT
+            # Total-increasing: the step at a finished job is a delta, and the
+            # drop at a new reel is read as a meter reset, not negative use.
+            assert description.state_class == SensorStateClass.TOTAL_INCREASING
+            assert description.not_measured is False
+            assert description.entity_registry_enabled_default is False
+
+    def test_it_is_named_in_every_language_shipped(self) -> None:
+        import json
+        from pathlib import Path
+
+        root = Path("custom_components/anycubic_cloud")
+        files = [root / "strings.json", *sorted((root / "translations").glob("*.json"))]
+
+        for path in files:
+            sensors = json.loads(path.read_text())["entity"]["sensor"]
+            for slot_num in range(1, 5):
+                key = f"ace_slot_{slot_num}_filament_used"
+                assert key in sensors, f"{path.name} is missing {key}"
+                assert sensors[key]["name"].strip(), f"{path.name}: {key} is blank"
+
+    async def test_a_new_reel_starts_at_zero(self, hass, mock_entry, mock_api) -> None:
+        from helpers import PRINTER_ID, setup_entry
+
+        await setup_entry(hass, mock_entry)
+        states = mock_entry.runtime_data.data["printers"][PRINTER_ID]["states"]
+
+        assert states["ace_slot_1_filament_used"] == 0.0
+
+    async def test_a_finished_job_steps_it_up_by_what_came_off_the_reel(self, hass, mock_entry, mock_api) -> None:
+        """The same 31783 mm job as above: ~97 g, and remaining falls by as much."""
+        from unittest.mock import MagicMock, PropertyMock, patch
+
+        from helpers import PRINTER_ID, setup_entry
+
+        await setup_entry(hass, mock_entry)
+        coordinator = mock_entry.runtime_data
+        _, printer = mock_api
+
+        project = MagicMock()
+        project.id = 556
+        project.slice_material_info_list = [{"paint_index": 0, "filament_used": 94.51, "material_type": "PETG"}]
+
+        with (
+            patch.object(type(printer), "latest_project", PropertyMock(return_value=project)),
+            patch.object(type(printer), "latest_project_print_in_progress", PropertyMock(return_value=False)),
+            patch.object(type(printer), "latest_project_supplies_usage", PropertyMock(return_value=31783)),
+        ):
+            await coordinator._async_update_filament()
+
+        await coordinator.force_state_update()
+        states = coordinator.data["printers"][PRINTER_ID]["states"]
+
+        assert states["ace_slot_1_filament_used"] == pytest.approx(96.9, rel=0.05)
+        assert states["ace_slot_1_filament_remaining"] == pytest.approx(
+            DEFAULT_SPOOL_WEIGHT_G - states["ace_slot_1_filament_used"], abs=0.1
+        )
+        # The other slots fed nothing.
+        assert states["ace_slot_2_filament_used"] == 0.0
+
+    async def test_resetting_the_spool_starts_the_count_again(self, hass, mock_entry, mock_api) -> None:
+        from helpers import PRINTER_ID, setup_entry
+
+        await setup_entry(hass, mock_entry)
+        coordinator = mock_entry.runtime_data
+        coordinator._filament_slot_state(PRINTER_ID, 0)["filament_used_g"] = 123.456
+
+        await coordinator.force_state_update()
+        states = coordinator.data["printers"][PRINTER_ID]["states"]
+        assert states["ace_slot_1_filament_used"] == 123.5
+
+        await coordinator.async_reset_spool(PRINTER_ID, 0)
+        states = coordinator.data["printers"][PRINTER_ID]["states"]
+        assert states["ace_slot_1_filament_used"] == 0.0

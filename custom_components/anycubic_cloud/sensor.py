@@ -15,6 +15,7 @@ from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
     Platform,
+    UnitOfEnergy,
     UnitOfLength,
     UnitOfMass,
     UnitOfTemperature,
@@ -83,9 +84,12 @@ PRIMARY_MULTI_COLOR_BOX_SENSOR_TYPES: list[AnycubicSensorEntityDescription] = li
         printer_entity_type=PrinterEntityType.ACE_PRIMARY,
     ),
     AnycubicSensorEntityDescription(
-        key="box_fan_level",
-        translation_key="box_fan_level",
+        key="ace_humidity",
+        translation_key="ace_humidity",
+        native_unit_of_measurement=PERCENTAGE,
+        device_class=SensorDeviceClass.HUMIDITY,
         printer_entity_type=PrinterEntityType.ACE_PRIMARY,
+        requires_reported_value=True,
     ),
     AnycubicSensorEntityDescription(
         key="axis_position_x",
@@ -150,6 +154,22 @@ PRIMARY_MULTI_COLOR_BOX_SENSOR_TYPES: list[AnycubicSensorEntityDescription] = li
         )
         for slot_num in range(1, ACE_SLOT_COUNT + 1)
     ],
+    # The grams charged to the reel in a slot so far. Steps once when a job
+    # finishes, and drops back when the slot gets a different reel -- which
+    # total-increasing statistics read as a meter reset, as they should.
+    *[
+        AnycubicSensorEntityDescription(
+            key=f"ace_slot_{slot_num}_filament_used",
+            translation_key=f"ace_slot_{slot_num}_filament_used",
+            printer_entity_type=PrinterEntityType.ACE_PRIMARY,
+            native_unit_of_measurement=UnitOfMass.GRAMS,
+            device_class=SensorDeviceClass.WEIGHT,
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            suggested_display_precision=1,
+            entity_registry_enabled_default=False,
+        )
+        for slot_num in range(1, ACE_SLOT_COUNT + 1)
+    ],
     *[
         AnycubicSensorEntityDescription(
             key=f"ace_slot_{slot_num}_filament_remaining_percent",
@@ -170,6 +190,14 @@ SECONDARY_MULTI_COLOR_BOX_SENSOR_TYPES: list[AnycubicSensorEntityDescription] = 
         translation_key="secondary_ace_current_temperature",
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         printer_entity_type=PrinterEntityType.ACE_SECONDARY,
+    ),
+    AnycubicSensorEntityDescription(
+        key="secondary_ace_humidity",
+        translation_key="secondary_ace_humidity",
+        native_unit_of_measurement=PERCENTAGE,
+        device_class=SensorDeviceClass.HUMIDITY,
+        printer_entity_type=PrinterEntityType.ACE_SECONDARY,
+        requires_reported_value=True,
     ),
     AnycubicSensorEntityDescription(
         key="secondary_ace_loaded_slot",
@@ -223,6 +251,22 @@ FDM_SENSOR_TYPES: list[AnycubicSensorEntityDescription] = list([
         translation_key="aux_fan_speed_pct",
         native_unit_of_measurement=PERCENTAGE,
         printer_entity_type=PrinterEntityType.FDM,
+    ),
+    # The enclosure's own fan. It used to sit on the ACE device, but it runs
+    # during a print with the ACE idle (#44): it belongs to the printer, and
+    # only enclosed printers report it.
+    AnycubicSensorEntityDescription(
+        key="box_fan_level",
+        translation_key="box_fan_level",
+        printer_entity_type=PrinterEntityType.FDM,
+        requires_reported_value=True,
+    ),
+    AnycubicSensorEntityDescription(
+        key="chamber_temperature",
+        translation_key="chamber_temperature",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        printer_entity_type=PrinterEntityType.FDM,
+        requires_reported_value=True,
     ),
 
     AnycubicSensorEntityDescription(
@@ -470,6 +514,56 @@ SENSOR_TYPES: list[AnycubicSensorEntityDescription] = list([
         translation_key="last_job_cost",
         device_class=SensorDeviceClass.MONETARY,
         suggested_display_precision=2,
+        printer_entity_type=PrinterEntityType.PRINTER,
+    ),
+    # Electricity, from the energy meter the user points the integration at
+    # (discussion #46). Created only once there is something to show, so
+    # nobody without a meter configured gets five dead sensors.
+    AnycubicSensorEntityDescription(
+        key="job_energy",
+        translation_key="job_energy",
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY,
+        suggested_display_precision=3,
+        not_measured=True,
+        requires_reported_value=True,
+        printer_entity_type=PrinterEntityType.PRINTER,
+    ),
+    AnycubicSensorEntityDescription(
+        key="job_electricity_cost",
+        translation_key="job_electricity_cost",
+        device_class=SensorDeviceClass.MONETARY,
+        suggested_display_precision=2,
+        not_measured=True,
+        requires_reported_value=True,
+        printer_entity_type=PrinterEntityType.PRINTER,
+    ),
+    AnycubicSensorEntityDescription(
+        key="last_job_energy",
+        translation_key="last_job_energy",
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY,
+        suggested_display_precision=3,
+        not_measured=True,
+        requires_reported_value=True,
+        printer_entity_type=PrinterEntityType.PRINTER,
+    ),
+    AnycubicSensorEntityDescription(
+        key="last_job_electricity_cost",
+        translation_key="last_job_electricity_cost",
+        device_class=SensorDeviceClass.MONETARY,
+        suggested_display_precision=2,
+        not_measured=True,
+        requires_reported_value=True,
+        printer_entity_type=PrinterEntityType.PRINTER,
+    ),
+    AnycubicSensorEntityDescription(
+        key="last_job_total_cost",
+        translation_key="last_job_total_cost",
+        device_class=SensorDeviceClass.MONETARY,
+        suggested_display_precision=2,
+        not_measured=True,
+        requires_reported_value=True,
         printer_entity_type=PrinterEntityType.PRINTER,
     ),
     AnycubicSensorEntityDescription(

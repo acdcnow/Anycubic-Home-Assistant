@@ -13,7 +13,10 @@ from aiohttp import CookieJar
 from anycubic_cloud_api.anycubic_api import AnycubicMQTTAPI as AnycubicAPI
 from anycubic_cloud_api.const.regions import AnycubicRegion
 from anycubic_cloud_api.data_models.consumable import AnycubicConsumableData
-from anycubic_cloud_api.data_models.orders import AnycubicShengwangCredentials
+from anycubic_cloud_api.data_models.orders import (
+    AnycubicKvsCredentials,
+    AnycubicShengwangCredentials,
+)
 from anycubic_cloud_api.data_models.printer import AnycubicPrinter
 from anycubic_cloud_api.data_models.printer_properties import (
     SPOOL_EDIT_STATUS_EMPTY,
@@ -29,6 +32,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import (
     CoreState,
+    Event,
+    EventStateChangedData,
     HomeAssistant,
     callback,
 )
@@ -44,6 +49,7 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import DeviceInfo, DeviceRegistry
 from homeassistant.helpers.device_registry import async_get as async_get_device_registry
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .config_flow import region_from_entry_data
@@ -52,15 +58,22 @@ from .const import (
     API_SETUP_RETRIES,
     API_SETUP_RETRY_INTERVAL_SECONDS,
     ATTR_AXIS_STEP,
+    ATTR_CHARGED_JOB_IDS,
     ATTR_COST_TOTAL,
     ATTR_DRYING_DURATION,
     ATTR_DRYING_SETTINGS,
     ATTR_DRYING_TEMPERATURE,
+    ATTR_ENERGY,
+    ATTR_FEEDING_MM,
     ATTR_FEEDING_SLOT,
     ATTR_FILAMENT_USED_G,
+    ATTR_JOB_ELECTRICITY_COST,
+    ATTR_JOB_KWH,
     ATTR_LAST_JOB_COST,
+    ATTR_LAST_JOB_ELECTRICITY_COST,
     ATTR_LAST_JOB_GRAMS,
     ATTR_LAST_JOB_ID,
+    ATTR_LAST_JOB_KWH,
     ATTR_LIGHT_TYPES,
     ATTR_MATERIAL_TOTALS,
     ATTR_NOZZLE,
@@ -72,9 +85,13 @@ from .const import (
     ATTR_SPOOL_WEIGHT_G,
     ATTR_TOTALS,
     CAMERA_STREAM_PORT,
+    CHARGED_JOB_IDS_KEPT,
     CONF_DEBUG_API_CALLS,
     CONF_DEBUG_DEPRECATED,
     CONF_DEBUG_MQTT_MSG,
+    CONF_ELECTRICITY_PRICE,
+    CONF_ELECTRICITY_PRICE_ENTITY,
+    CONF_ENERGY_SENSOR,
     CONF_LAN_HOST,
     CONF_LAN_MODE_ENABLED,
     CONF_MQTT_CONNECT_MODE,
@@ -105,6 +122,7 @@ from .const import (
     TOOL_URL_WINDOWS,
     TOOLS_URL,
 )
+from .energy import add_costs, energy_step_kwh, price_per_kwh
 from .filament import (
     DEFAULT_SPOOL_WEIGHT_G,
     JOB_HISTORY_SAMPLES,
@@ -140,6 +158,7 @@ from .helpers import (
     get_drying_preset_from_entry_options,
     printer_attributes_for_key,
     printer_state_connected_ace_units,
+    printer_state_for_key,
     printer_state_supports_ace,
     safe_external_shelves,
     state_string_active,
@@ -191,6 +210,21 @@ def _as_slot_index(value: Any) -> int | None:
     return value if value >= 0 else None
 
 
+def _real_job_id(value: Any) -> int | None:
+    """A job id that names one job, or None.
+
+    A Kobra 4 sends -1 for every LAN print, sometimes as text (#45), so -1, 0
+    and anything that isn't a whole number identify nothing.
+    """
+    if isinstance(value, bool):
+        return None
+    try:
+        job_id = int(value)
+    except (TypeError, ValueError):
+        return None
+    return job_id if job_id > 0 else None
+
+
 def _speed_mode_name(printer: AnycubicPrinter) -> str | None:
     """What to call the speed mode the printer is currently in.
 
@@ -235,6 +269,16 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # it has been watched running, so an upgrade or a restart never bills a
         # print that finished before anyone was looking.
         self._jobs_seen_running: set[int] = set()
+        # The LAN print each printer is running, keyed by printer id. A print is
+        # charged by the run it was watched as, not by its task id: a Kobra 4
+        # names every LAN print -1, so an id-keyed memory took the first one
+        # and refused every print after it (#45). Each entry holds the task id
+        # and the printer's last-job record as they were when the run began.
+        self._lan_runs: dict[int, dict[str, Any]] = {}
+        # The loaded slot and the job's filament used at the last refresh of a
+        # running job, keyed by printer id. Filament that went through since
+        # then is credited to that slot. Cleared when no job is running.
+        self._feeding_seen: dict[int, tuple[int | None, float | None]] = {}
         # What each printer has told us it is fitted with, remembered across
         # rebuilds of this object. See _remembered_light_types.
         self._capabilities: dict[str, Any] = {}
@@ -410,7 +454,9 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Reported only over the local connection.
             "camera_stream_url": printer.camera_stream_url,
             "ai_detection_enabled": printer.ai_detection_enabled,
-            "chamber_temp": printer.chamber_temperature,
+            # Zero is what a printer without a chamber sensor sends (a Kobra
+            # S1); a Kobra S1 Max sends the real reading.
+            "chamber_temperature": printer.chamber_temperature or None,
             "printer_online": printer.printer_online,
             "is_busy": printer.is_busy,
             "is_available": printer.is_available,
@@ -438,6 +484,12 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "ace_spools": state_string_active(primary_ace_spool_info),
             "multi_color_box_runout_refill": printer.primary_multi_color_box_auto_feed,
             "ace_current_temperature": printer.primary_multi_color_box_current_temperature,
+            # Zero on a box without the sensor, like the chamber above.
+            "ace_humidity": (
+                box.humidity or None
+                if (box := printer.primary_multi_color_box) is not None
+                else None
+            ),
             "secondary_multi_color_box_fw_version": printer.secondary_multi_color_box_fw_firmware_version,
             "secondary_ace_spools": state_string_active(secondary_ace_spool_info),
             "secondary_multi_color_box_runout_refill": printer.secondary_multi_color_box_auto_feed,
@@ -447,6 +499,11 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 else None
             ),
             "secondary_ace_current_temperature": printer.secondary_multi_color_box_current_temperature,
+            "secondary_ace_humidity": (
+                box.humidity or None
+                if (box := printer.secondary_multi_color_box) is not None
+                else None
+            ),
             "dry_status_is_drying": printer.primary_drying_status_is_drying,
             "dry_status_target_temperature": printer.primary_drying_status_target_temperature,
             "dry_status_total_duration": printer.primary_drying_status_total_duration,
@@ -588,9 +645,16 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             states[f"ace_slot_{slot_num}_filament_remaining_percent"] = (
                 remaining_percent(spool_weight, used) if spool else None
             )
+            # What has come off this reel so far: the counter the remaining
+            # figure is worked out from, for inventory tools such as Spoolman
+            # (#31). It belongs to the reel, so it restarts at a new spool.
+            states[f"ace_slot_{slot_num}_filament_used"] = (
+                round(used, 1) if spool else None
+            )
 
         states.update(self._forecast_states(printer, primary_ace_spool_info))
         states.update(self._totals_states(printer))
+        states.update(self._energy_states(printer, states.get("last_job_cost")))
 
         external_shelves = safe_external_shelves(printer)
 
@@ -1160,6 +1224,12 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     ):
                         remaining_unregistered_descriptors.append(description)
                         continue
+                    elif (
+                        description.requires_reported_value
+                        and printer_state_for_key(self, printer_id, description.key) is None
+                    ):
+                        remaining_unregistered_descriptors.append(description)
+                        continue
                     elif description.printer_entity_type is None:
                         raise ConfigEntryError(f"Descriptor {description.key} is missing printer_entity_type.")
 
@@ -1609,11 +1679,12 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def async_open_cloud_camera(
         self,
         printer_id: int,
-    ) -> AnycubicShengwangCredentials:
-        """Ask the cloud for a fresh Agora session for this printer.
+    ) -> AnycubicShengwangCredentials | AnycubicKvsCredentials:
+        """Ask the cloud for a fresh camera session for this printer.
 
-        Issuing the order is also what makes the printer join the channel and
-        start publishing, so there is no separate start command on this path.
+        Issuing the order is also what makes the printer start publishing, so
+        there is no separate start command on this path. Most accounts get
+        Agora credentials; some get Kinesis Video ones instead (#49).
 
         The credentials are single use -- ``client_uid`` is issued fresh every
         time -- so this is called per viewing session and never cached.
@@ -1625,15 +1696,19 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 f"Anycubic printer {printer_id} is not loaded."
             )
 
+        # So the session waits for this order's push report, not an old one.
+        printer.clear_camera_push_state()
+
         credentials = await self.anycubic_api.send_anycubic_camera_open_order(
             printer=printer,
         )
 
-        if credentials is None:
-            # Two different causes, and the cloud reports neither: it answers
-            # "Operation successful" with the block missing either way. The
-            # library already retried behind a fresh login, so a session taken
-            # by the slicer or the phone app has been ruled out by this point.
+        if not isinstance(
+            credentials, (AnycubicShengwangCredentials, AnycubicKvsCredentials)
+        ):
+            # The cloud answers "Operation successful" with neither transport
+            # in it. The library already retried behind a fresh login, so a
+            # session taken by the slicer or the phone app is unlikely by now.
             raise HomeAssistantError(
                 f"Anycubic returned no camera credentials for printer "
                 f"{printer_id}. Either the printer has no camera, or another "
@@ -2414,6 +2489,8 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         project: Any = printer.latest_project
         paint_infos: Any = None
+        printers = self._filament.setdefault("printers", {})
+        printer_state = printers.setdefault(str(printer.id), {})
 
         if project is None:
             # Over LAN the running job is cleared as soon as the printer goes
@@ -2421,49 +2498,69 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Charge it only if it was seen running, never one that finished
             # before this session started watching.
             last = getattr(printer, "lan_last_job", None)
-            if not last or last.get("task_id") not in self._jobs_seen_running:
+            run = self._lan_runs.get(printer.id)
+            if not last or run is None or not self._lan_run_finished(run, last):
                 return False
-            job_id = last["task_id"]
             usage_mm = last.get("supplies_usage_mm")
+            if not usage_mm:
+                return False
+            # The run is spent from here, so it is charged once.
+            self._lan_runs.pop(printer.id, None)
+            job_id = _real_job_id(last.get("task_id"))
             project = SimpleNamespace(name=job_name_from_filename(last.get("filename")))
+            if job_id is not None and self._job_already_charged(printer_state, job_id):
+                return False
         elif printer.latest_project_print_in_progress:
             return False
         else:
-            job_id = project.id
+            job_id = _real_job_id(project.id)
             usage_mm = printer.latest_project_supplies_usage
             paint_infos = project.slice_material_info_list
 
-        if not job_id or not usage_mm:
-            return False
+            if job_id is None or not usage_mm or self._job_already_charged(printer_state, job_id):
+                return False
 
-        printers = self._filament.setdefault("printers", {})
-        printer_state = printers.setdefault(str(printer.id), {})
-
-        if printer_state.get(ATTR_LAST_JOB_ID) == job_id:
-            return False
+            if _real_job_id(printer_state.get(ATTR_LAST_JOB_ID)) is None and (
+                ATTR_LAST_JOB_ID in printer_state and job_id not in self._jobs_seen_running
+            ):
+                # Up to 2.9.7 a Kobra 4's LAN prints overwrote this memory with
+                # -1, so on the way back to the cloud its newest job -- billed
+                # long ago -- looked new and was billed again (#45). With the
+                # memory spoilt, only a job watched running is charged; the
+                # rest is taken as already done.
+                self._remember_charged_job(printer_state, job_id)
+                return True
 
         spools = printer.primary_multi_color_box_spool_info_object or []
         materials = {
             index: spool.get("material_type") for index, spool in enumerate(spools)
         }
 
-        # The live value is already -1 by the time a job reports finished, so
-        # fall back to whichever slot was seen feeding during it.
-        loaded_slot = printer.primary_multi_color_box_loaded_slot
+        # The slot that fed the job, as seen while it ran. By the time a job
+        # reports finished the live value is -1, or on a Kobra 4 already its
+        # idle slot after the retract, so it's only the fallback for a job
+        # nobody watched (#40).
+        loaded_slot = printer_state.get(ATTR_FEEDING_SLOT)
 
         if loaded_slot is None or loaded_slot < 0:
-            loaded_slot = printer_state.get(ATTR_FEEDING_SLOT)
+            loaded_slot = printer.primary_multi_color_box_loaded_slot
 
         per_slot = attribute_job_to_slots(
             supplies_usage_mm=usage_mm,
             paint_infos=paint_infos,
             slot_materials=materials,
             loaded_slot=loaded_slot,
+            slot_colours={
+                index: spool.get("color")
+                for index, spool in enumerate(spools)
+                if spool.get("edit_status") != SPOOL_EDIT_STATUS_EMPTY
+            },
         )
 
         # Record the job either way, so an unattributable one isn't retried
         # forever, but only move the counters when we know which spool to charge.
-        printer_state[ATTR_LAST_JOB_ID] = job_id
+        if job_id is not None:
+            self._remember_charged_job(printer_state, job_id)
 
         if not per_slot:
             LOGGER.debug("Job %s could not be attributed to a slot.", job_id)
@@ -2481,8 +2578,53 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._record_job_history(project, sum(per_slot.values()))
 
         printer_state.pop(ATTR_FEEDING_SLOT, None)
+        printer_state.pop(ATTR_FEEDING_MM, None)
 
         return True
+
+    @staticmethod
+    def _job_already_charged(printer_state: dict[str, Any], job_id: int) -> bool:
+        if printer_state.get(ATTR_LAST_JOB_ID) == job_id:
+            return True
+        return job_id in (printer_state.get(ATTR_CHARGED_JOB_IDS) or [])
+
+    @staticmethod
+    def _remember_charged_job(printer_state: dict[str, Any], job_id: int) -> None:
+        charged = [i for i in (printer_state.get(ATTR_CHARGED_JOB_IDS) or []) if i != job_id]
+        charged.append(job_id)
+        printer_state[ATTR_CHARGED_JOB_IDS] = charged[-CHARGED_JOB_IDS_KEPT:]
+        printer_state[ATTR_LAST_JOB_ID] = job_id
+
+    def _watch_lan_run(self, printer: AnycubicPrinter) -> None:
+        """Note a LAN print the moment it is seen running.
+
+        The printer's last-job record is copied as it stands, so the finish is
+        recognised by that record changing -- never by an id, which a Kobra 4
+        does not give (#45).
+        """
+        if printer.id in self._lan_runs:
+            return
+        last = getattr(printer, "lan_last_job", None)
+        filename = getattr(printer.latest_project, "gcode_name", None)
+        self._lan_runs[printer.id] = {
+            "task_id": _real_job_id(getattr(printer.latest_project, "id", None)),
+            "filename": filename if isinstance(filename, str) and filename else None,
+            "last_job_before": dict(last) if last else None,
+        }
+
+    @staticmethod
+    def _lan_run_finished(run: dict[str, Any], last: dict[str, Any]) -> bool:
+        """Whether the printer's last-job record is the end of this run."""
+        run_id = run["task_id"]
+        last_id = _real_job_id(last.get("task_id"))
+        # Where both carry a real id they must agree; a Kobra 4 gives neither.
+        if run_id is not None and last_id is not None and run_id != last_id:
+            return False
+        if last != run["last_job_before"]:
+            return True
+        # The record is unchanged. That is either the job before this one, or
+        # the same file printed again, whose record reads identically.
+        return run["filename"] is not None and run["filename"] == last.get("filename")
 
     def _record_job_history(self, project: Any, grams: float) -> None:
         """Remember what this model actually took.
@@ -2575,6 +2717,116 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 float(totals.get(ATTR_COST_TOTAL, 0.0)) + job_cost, 2
             )
 
+    # --------------------------------------------------------- electricity
+
+    @property
+    def energy_tracking_enabled(self) -> bool:
+        """Whether the user has pointed the integration at an energy meter."""
+        return bool(self.entry.options.get(CONF_ENERGY_SENSOR))
+
+    @callback
+    def async_start_energy_tracking(self) -> Callable[[], None] | None:
+        """Follow the energy meter, if one is configured. Returns the unsubscriber."""
+        sensor = self.entry.options.get(CONF_ENERGY_SENSOR)
+        if not sensor:
+            return None
+        return async_track_state_change_event(
+            self.hass, [sensor], self._async_on_energy_change
+        )
+
+    def _electricity_price(self) -> float | None:
+        entity_id = self.entry.options.get(CONF_ELECTRICITY_PRICE_ENTITY)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        return price_per_kwh(state, self.entry.options.get(CONF_ELECTRICITY_PRICE))
+
+    @callback
+    def _async_on_energy_change(self, event: Event[EventStateChangedData]) -> None:
+        """Charge a rise in the meter to the job that is printing.
+
+        Only while exactly one printer on this entry is printing -- with two at
+        once the meter can't say which drew what, and guessing would be wrong.
+        """
+        step = energy_step_kwh(event.data["old_state"], event.data["new_state"])
+        if step is None:
+            return
+
+        printing = [
+            printer
+            for printer in self._anycubic_printers.values()
+            if printer.latest_project_print_in_progress
+        ]
+        if len(printing) != 1:
+            return
+
+        energy = self._printer_filament_state(printing[0].id).setdefault(ATTR_ENERGY, {})
+        energy[ATTR_JOB_KWH] = round(float(energy.get(ATTR_JOB_KWH, 0.0)) + step, 4)
+
+        price = self._electricity_price()
+        if price is not None:
+            energy[ATTR_JOB_ELECTRICITY_COST] = round(
+                float(energy.get(ATTR_JOB_ELECTRICITY_COST, 0.0)) + step * price, 4
+            )
+
+        # Kept across a restart mid-print, without writing on every reading.
+        async_filament_store(self.hass, self.entry.entry_id).async_delay_save(
+            lambda: self._filament, 60
+        )
+
+    def _finish_job_energy(self, printer: AnycubicPrinter) -> bool:
+        """Once a job is over, its electricity becomes the last job's."""
+        if printer.latest_project_print_in_progress:
+            return False
+
+        energy = self._printer_filament_state(printer.id).get(ATTR_ENERGY)
+        if not energy or ATTR_JOB_KWH not in energy:
+            return False
+
+        energy[ATTR_LAST_JOB_KWH] = round(float(energy.pop(ATTR_JOB_KWH)), 3)
+        cost = energy.pop(ATTR_JOB_ELECTRICITY_COST, None)
+        energy[ATTR_LAST_JOB_ELECTRICITY_COST] = (
+            round(float(cost), 2) if cost is not None else None
+        )
+        return True
+
+    def _energy_states(
+        self,
+        printer: AnycubicPrinter,
+        last_job_filament_cost: float | None,
+    ) -> dict[str, Any]:
+        if not self.energy_tracking_enabled:
+            return {
+                "job_energy": None,
+                "job_electricity_cost": None,
+                "last_job_energy": None,
+                "last_job_electricity_cost": None,
+                "last_job_total_cost": None,
+            }
+
+        energy = self._printer_filament_state(printer.id).get(ATTR_ENERGY) or {}
+        printing = bool(printer.latest_project_print_in_progress)
+        job_cost = energy.get(ATTR_JOB_ELECTRICITY_COST)
+        last_cost = energy.get(ATTR_LAST_JOB_ELECTRICITY_COST)
+
+        return {
+            # Zero from the moment a job starts, so the sensor reads "nothing
+            # yet" rather than unknown before the meter first moves.
+            "job_energy": (
+                round(float(energy.get(ATTR_JOB_KWH, 0.0)), 3) if printing else None
+            ),
+            "job_electricity_cost": (
+                round(float(job_cost), 2)
+                if printing and job_cost is not None
+                else (0.0 if printing and self._electricity_price() is not None else None)
+            ),
+            "last_job_energy": energy.get(ATTR_LAST_JOB_KWH),
+            "last_job_electricity_cost": last_cost,
+            "last_job_total_cost": (
+                add_costs(last_job_filament_cost, last_cost)
+                if ATTR_LAST_JOB_KWH in energy
+                else None
+            ),
+        }
+
     def _remember_feeding_slot(self, printer: AnycubicPrinter) -> bool:
         """Note which slot is feeding while a job runs.
 
@@ -2582,22 +2834,55 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         and `loaded_slot` reverts to -1 the moment the job ends -- so by the time
         a job can be charged, the only evidence of which spool fed it is gone.
         Capturing it mid-print is what makes those jobs attributable at all.
+
+        The slot loaded at any one moment isn't enough on its own: a Kobra 4
+        retracts before the end and shows its idle slot for ~15 s while the job
+        still reads printing (#40). So each rise in the job's filament used is
+        credited to the slot loaded at the refresh before it, the slot credited
+        most is the one remembered, and nothing moves while no filament goes
+        through.
         """
         if not printer.latest_project_print_in_progress:
+            self._feeding_seen.pop(printer.id, None)
             return False
 
         slot = printer.primary_multi_color_box_loaded_slot
-
-        if slot is None or slot < 0:
-            return False
+        used = printer.latest_project_supplies_usage
+        used = float(used) if isinstance(used, (int, float)) else None
+        before = self._feeding_seen.get(printer.id)
+        self._feeding_seen[printer.id] = (slot, used)
 
         printers = self._filament.setdefault("printers", {})
         state = printers.setdefault(str(printer.id), {})
 
-        if state.get(ATTR_FEEDING_SLOT) == slot:
+        if before is None:
+            # The first look at this run, or the first since a restart: start
+            # from whatever is loaded now.
+            if slot is None or slot < 0:
+                return False
+            fed = state.get(ATTR_FEEDING_SLOT)
+            state.pop(ATTR_FEEDING_MM, None)
+            state[ATTR_FEEDING_SLOT] = slot
+            return bool(fed != slot)
+
+        slot_before, used_before = before
+
+        if (
+            slot_before is None
+            or slot_before < 0
+            or used is None
+            or used_before is None
+            or used <= used_before
+        ):
+            # Nothing went through since the last look (or a new job reset
+            # the count), so a slot change now is a retract, not a feed.
             return False
 
-        state[ATTR_FEEDING_SLOT] = slot
+        feeding_mm = state.setdefault(ATTR_FEEDING_MM, {})
+        key = str(slot_before)
+        feeding_mm[key] = round(float(feeding_mm.get(key, 0.0)) + used - used_before, 1)
+        most = int(max(feeding_mm, key=lambda k: feeding_mm[k]))
+        state[ATTR_FEEDING_SLOT] = most
 
         return True
 
@@ -2608,8 +2893,11 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         for printer in self._anycubic_printers.values():
             try:
                 project = printer.latest_project
-                if project is not None and printer.latest_project_print_in_progress and project.id:
-                    self._jobs_seen_running.add(int(project.id))
+                if project is not None and printer.latest_project_print_in_progress:
+                    if (job_id := _real_job_id(project.id)) is not None:
+                        self._jobs_seen_running.add(job_id)
+                    if self.lan_is_connected:
+                        self._watch_lan_run(printer)
                 if self._check_spool_changes(printer):
                     changed = True
                 if self._remember_feeding_slot(printer):
@@ -2618,6 +2906,14 @@ class AnycubicCloudDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     changed = True
             except Exception as error:  # noqa: BLE001 - an estimate must never break a refresh
                 LOGGER.debug("Filament estimate skipped for this refresh: %s", error)
+
+            # Separately: a job's electricity is booked whether or not its
+            # filament could be attributed.
+            try:
+                if self._finish_job_energy(printer):
+                    changed = True
+            except Exception as error:  # noqa: BLE001 - never break a refresh
+                LOGGER.debug("Job energy not booked this refresh: %s", error)
 
         if changed:
             await self._async_save_filament()

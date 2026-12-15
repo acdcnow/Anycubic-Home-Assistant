@@ -121,7 +121,8 @@
           "drying": "Droogvoorinstellingen",
           "card_config": "Configuratie paneelkaart",
           "debug": "Foutopsporingsinstellingen",
-          "local": "Lokale verbinding (LAN-modus)"
+          "local": "Lokale verbinding (LAN-modus)",
+          "energy": "Energie en stroomkosten"
         }
       },
       "mqtt": {
@@ -165,6 +166,20 @@
         },
         "data_description": {
           "lan_host": "Bijvoorbeeld 10.0.0.42. Een vast adres wordt sterk aangeraden."
+        }
+      },
+      "energy": {
+        "title": "Energie en stroomkosten",
+        "description": "Kies de energiesensor van de slimme stekker waar je printer aan hangt, en elke print legt naast het filament vast hoeveel stroom hij gebruikte en wat die kostte.\n\nDe meter wordt alleen aan een print toegerekend zolang precies één printer van deze vermelding print. Een prijsentiteit (bijvoorbeeld een dynamisch tarief) gaat voor de vaste prijs; elke meting wordt berekend tegen de prijs van dat moment.",
+        "data": {
+          "energy_sensor": "Energiemeter",
+          "electricity_price": "Vaste prijs per kWh",
+          "electricity_price_entity": "Prijsentiteit (per kWh)"
+        },
+        "data_description": {
+          "energy_sensor": "De totale-energiesensor van de stekker (kWh). Laat leeg om dit uit te zetten.",
+          "electricity_price": "In je Home Assistant-valuta. 0 betekent niet ingesteld.",
+          "electricity_price_entity": "Optioneel. Een sensor of getal met de huidige prijs per kWh."
         }
       }
     },
@@ -357,6 +372,9 @@
       "ace_current_temperature": {
         "name": "ACE huidige temperatuur"
       },
+      "ace_humidity": {
+        "name": "ACE luchtvochtigheid"
+      },
       "ace_loaded_slot": {
         "name": "ACE geladen slot"
       },
@@ -369,6 +387,9 @@
       "ace_slot_1_filament_remaining_percent": {
         "name": "ACE slot 1 filament resterend percentage"
       },
+      "ace_slot_1_filament_used": {
+        "name": "ACE slot 1 filament verbruikt"
+      },
       "ace_slot_2": {
         "name": "ACE slot 2"
       },
@@ -377,6 +398,9 @@
       },
       "ace_slot_2_filament_remaining_percent": {
         "name": "ACE slot 2 filament resterend percentage"
+      },
+      "ace_slot_2_filament_used": {
+        "name": "ACE slot 2 filament verbruikt"
       },
       "ace_slot_3": {
         "name": "ACE slot 3"
@@ -387,6 +411,9 @@
       "ace_slot_3_filament_remaining_percent": {
         "name": "ACE slot 3 filament resterend percentage"
       },
+      "ace_slot_3_filament_used": {
+        "name": "ACE slot 3 filament verbruikt"
+      },
       "ace_slot_4": {
         "name": "ACE slot 4"
       },
@@ -396,11 +423,17 @@
       "ace_slot_4_filament_remaining_percent": {
         "name": "ACE slot 4 filament resterend percentage"
       },
+      "ace_slot_4_filament_used": {
+        "name": "ACE slot 4 filament verbruikt"
+      },
       "ace_spools": {
         "name": "ACE-spoelen"
       },
       "aux_fan_speed_pct": {
         "name": "Snelheid hulpventilator"
+      },
+      "chamber_temperature": {
+        "name": "Temperatuur behuizing"
       },
       "axis_position_x": {
         "name": "Printkoppositie X"
@@ -412,7 +445,7 @@
         "name": "Printkoppositie Z"
       },
       "box_fan_level": {
-        "name": "ACE boxventilatorniveau"
+        "name": "Ventilatorniveau behuizing"
       },
       "curr_hotbed_temp": {
         "name": "Temperatuur verwarmd bed"
@@ -552,6 +585,9 @@
       "secondary_ace_current_temperature": {
         "name": "Secundaire ACE huidige temperatuur"
       },
+      "secondary_ace_humidity": {
+        "name": "Secundaire ACE luchtvochtigheid"
+      },
       "secondary_ace_spools": {
         "name": "Secundaire ACE-spoelen"
       },
@@ -584,6 +620,21 @@
       },
       "secondary_ace_loaded_slot": {
         "name": "Geladen slot (2e ACE)"
+      },
+      "job_energy": {
+        "name": "Energie van de taak"
+      },
+      "job_electricity_cost": {
+        "name": "Stroomkosten van de taak"
+      },
+      "last_job_energy": {
+        "name": "Energie van de laatste taak"
+      },
+      "last_job_electricity_cost": {
+        "name": "Stroomkosten van de laatste taak"
+      },
+      "last_job_total_cost": {
+        "name": "Totale kosten van de laatste taak"
       }
     },
     "switch": {
@@ -651,7 +702,7 @@
         "name": "Snelheid hulpventilator instellen"
       },
       "set_box_fan_level": {
-        "name": "Boxventilatorniveau instellen"
+        "name": "Ventilatorniveau behuizing instellen"
       },
       "set_fan_speed_pct": {
         "name": "Ventilatorsnelheid instellen"

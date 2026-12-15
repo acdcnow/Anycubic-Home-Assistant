@@ -121,7 +121,8 @@
           "drying": "Préréglages de séchage",
           "card_config": "Configuration de la carte du panneau",
           "debug": "Paramètres de débogage",
-          "local": "Connexion locale (mode LAN)"
+          "local": "Connexion locale (mode LAN)",
+          "energy": "Énergie et coût de l'électricité"
         }
       },
       "mqtt": {
@@ -165,6 +166,20 @@
         },
         "data_description": {
           "lan_host": "Par exemple 10.0.0.42. Une adresse fixe est fortement recommandée."
+        }
+      },
+      "energy": {
+        "title": "Énergie et coût de l'électricité",
+        "description": "Indiquez le capteur d'énergie de la prise connectée de votre imprimante : chaque impression enregistre l'électricité consommée et son coût, à côté du filament.\n\nLe compteur n'est attribué à une impression que lorsqu'une seule imprimante de cette entrée imprime. Une entité de prix (un tarif dynamique, par exemple) prime sur le prix fixe ; chaque relevé est valorisé au tarif en vigueur à ce moment.",
+        "data": {
+          "energy_sensor": "Compteur d'énergie",
+          "electricity_price": "Prix fixe par kWh",
+          "electricity_price_entity": "Entité de prix (par kWh)"
+        },
+        "data_description": {
+          "energy_sensor": "Le capteur d'énergie totale de la prise (kWh). Laissez vide pour désactiver.",
+          "electricity_price": "Dans la devise de votre Home Assistant. 0 signifie non défini.",
+          "electricity_price_entity": "Facultatif. Un capteur ou un nombre contenant le prix actuel par kWh."
         }
       }
     },
@@ -357,6 +372,9 @@
       "ace_current_temperature": {
         "name": "Température actuelle de l'ACE"
       },
+      "ace_humidity": {
+        "name": "Humidité de l'ACE"
+      },
       "ace_loaded_slot": {
         "name": "Emplacement ACE chargé"
       },
@@ -369,6 +387,9 @@
       "ace_slot_1_filament_remaining_percent": {
         "name": "Pourcentage de filament restant dans l'emplacement ACE 1"
       },
+      "ace_slot_1_filament_used": {
+        "name": "Filament utilisé dans l'emplacement ACE 1"
+      },
       "ace_slot_2": {
         "name": "Emplacement ACE 2"
       },
@@ -377,6 +398,9 @@
       },
       "ace_slot_2_filament_remaining_percent": {
         "name": "Pourcentage de filament restant dans l'emplacement ACE 2"
+      },
+      "ace_slot_2_filament_used": {
+        "name": "Filament utilisé dans l'emplacement ACE 2"
       },
       "ace_slot_3": {
         "name": "Emplacement ACE 3"
@@ -387,6 +411,9 @@
       "ace_slot_3_filament_remaining_percent": {
         "name": "Pourcentage de filament restant dans l'emplacement ACE 3"
       },
+      "ace_slot_3_filament_used": {
+        "name": "Filament utilisé dans l'emplacement ACE 3"
+      },
       "ace_slot_4": {
         "name": "Emplacement ACE 4"
       },
@@ -396,11 +423,17 @@
       "ace_slot_4_filament_remaining_percent": {
         "name": "Pourcentage de filament restant dans l'emplacement ACE 4"
       },
+      "ace_slot_4_filament_used": {
+        "name": "Filament utilisé dans l'emplacement ACE 4"
+      },
       "ace_spools": {
         "name": "Bobines ACE"
       },
       "aux_fan_speed_pct": {
         "name": "Vitesse du ventilateur auxiliaire"
+      },
+      "chamber_temperature": {
+        "name": "Température du caisson"
       },
       "axis_position_x": {
         "name": "Position X de la tête"
@@ -412,7 +445,7 @@
         "name": "Position Z de la tête"
       },
       "box_fan_level": {
-        "name": "Niveau du ventilateur du boîtier ACE"
+        "name": "Niveau du ventilateur du caisson"
       },
       "curr_hotbed_temp": {
         "name": "Température du plateau chauffant"
@@ -552,6 +585,9 @@
       "secondary_ace_current_temperature": {
         "name": "Température actuelle de l'ACE secondaire"
       },
+      "secondary_ace_humidity": {
+        "name": "Humidité de l'ACE secondaire"
+      },
       "secondary_ace_spools": {
         "name": "Bobines de l'ACE secondaire"
       },
@@ -584,6 +620,21 @@
       },
       "secondary_ace_loaded_slot": {
         "name": "Emplacement chargé (2e ACE)"
+      },
+      "job_energy": {
+        "name": "Énergie de la tâche"
+      },
+      "job_electricity_cost": {
+        "name": "Coût électrique de la tâche"
+      },
+      "last_job_energy": {
+        "name": "Énergie de la dernière tâche"
+      },
+      "last_job_electricity_cost": {
+        "name": "Coût électrique de la dernière tâche"
+      },
+      "last_job_total_cost": {
+        "name": "Coût total de la dernière tâche"
       }
     },
     "switch": {
@@ -651,7 +702,7 @@
         "name": "Régler la vitesse du ventilateur auxiliaire"
       },
       "set_box_fan_level": {
-        "name": "Régler le niveau du ventilateur du boîtier"
+        "name": "Régler le niveau du ventilateur du caisson"
       },
       "set_fan_speed_pct": {
         "name": "Régler la vitesse du ventilateur"
