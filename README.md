@@ -49,6 +49,7 @@
 | 🔧 **Nozzle wear** | Abrasive filament tracked separately, because that's what actually wears it out |
 | 🎮 **Full control** | Preheat a **cold** printer, jog the axes, release the motors, run the fans, dry a spool, feed and retract — [all as entities](#-controlling-the-printer) |
 | 🃏 **A card for your dashboard** | Camera, progress, controls and filament in one place — [nothing to install](#-the-anycubic-card), it's in the card picker |
+| 🖥️ **Workbench card** | A second card laid out like the Anycubic Slicer Next Workbench: print task, control, device info, camera, material management and axis move — [config](#-workbench-card-anycubic-slicer-next-layout) |
 | 🖼️ **Live preview** | The job preview image, as a camera-style entity |
 | 📈 **Lifetime stats** | Total filament used, total print time and print count |
 | 📷 **Camera** | The printer's own video, on **either** connection — [WebRTC over the cloud, or the stream straight off the printer locally](#-watching-the-printer) |
@@ -1056,6 +1057,35 @@ lightEntityId: light.anycubic_kobra_s1_printer_light
 > recently — so a dashboard loading in the background would quietly take the stream away from
 > your phone. Tap the camera tab, or set `mediaView: camera` if you want it live on load.
 
+### 🖥️ Workbench card (Anycubic Slicer Next layout)
+
+The second card in the picker — **Add card → search "Anycubic Workbench"** — recreates the
+Anycubic Slicer Next Workbench screen as a dashboard card. It uses the same entities as the
+integration, so there is nothing extra to install or configure:
+
+```yaml
+type: custom:anycubic-workbench-card
+printer_id: YOUR_PRINTER_DEVICE_ID
+```
+
+| Panel | What it shows and controls |
+| --- | --- |
+| **Print task** | Preview, filename, layers, remaining time, ETA, progress bar, Pause/Resume, End (double-click confirm) and a **Task details** dialog with file information and print parameters |
+| **Control** | Nozzle and hotbed temperature/target, box light, model/aux/circulation fan speeds, chamber temperature, speed mode |
+| **Device Info** | Printer page with model, printer id, firmware and connection; carousel page per ACE unit with model, firmware, temperature and humidity |
+| **Camera** | LAN/Cloud camera switch, click-to-play live view, LIVE badge, stop and fullscreen |
+| **Material Management** | ACE spool slots with colour, loaded marker and remaining filament; drying toggle and dialog |
+| **Axis Move** | 1/15/50 mm step sizes, XY dial, Z column, home X/Y/Z/all, release motors, current position, disabled with a warning while printing |
+
+Every panel can be hidden from the visual editor or YAML (`showPrintTask`, `showControl`,
+`showDeviceInfo`, `showCamera`, `showMaterial`, `showAxisMove`). `cameraAutoStart: true` opens
+the live stream on load; it is **off** by default for the same reason `mediaView: auto` never
+opens the camera — a dashboard loading in the background should not take the cloud camera
+session from your phone. `noCamera: true` hides the camera panel entirely.
+
+The layout uses CSS container queries: three columns on a wide dashboard, two on a tablet and a
+single column on a phone.
+
 ### 🎨 The animated printer
 
 The printer graphic is drawn live from the machine's own state — it is telemetry, not
@@ -1144,6 +1174,29 @@ while every other entity carries on updating as though nothing happened.
 
 The integration notices and logs back in by itself, so it normally recovers on its own. If a
 stream still refuses to start, close the slicer or the app and try again.
+
+If the camera is missing entirely, or still will not start, work through these checks:
+
+- **Is the integration actually set up?** An ignored discovery card under
+  **Settings → Devices & services** — or a dashboard card pointing at a printer device id
+  that no longer exists — means there are no camera entities to show. Open the integration
+  and add the printer first.
+- **Is the page a secure context?** WebRTC only plays on HTTPS or `http://localhost`. A plain
+  `http://192.168.x.x` page cannot start the cloud camera; the Workbench card shows a hint
+  when this is the cause.
+- **Is the cloud camera live-only?** The cloud camera has no `entity_picture`; on a Picture
+  Entity card set `camera_view: live`, and in the Workbench card press the play button.
+- **Which integration is installed?** The original `WaresWichall/hass-anycubic_cloud`
+  integration never implemented a camera ([issue #4](https://github.com/WaresWichall/hass-anycubic_cloud/issues/4),
+  wontfix — its cloud protocol is AWS Kinesis WebRTC). This fork tracks
+  [Nino6689/hass-anycubic](https://github.com/Nino6689/hass-anycubic) at 2.9.12, which
+  provides both the LAN camera and the cloud camera (Agora, plus AWS Kinesis Video since
+  v2.9.11 with the `data.token` fix for issue #49). If you need snapshots or recording, use
+  the LAN camera.
+- **Still blocked?** Alternatives reported by the community are a Rinkhals/Moonraker webcam
+  (`http://<printer-ip>:4409/webcam/`), re-streaming the LAN FLV through go2rtc
+  (`http://<printer-ip>:18088/flv`), or an external camera watching the printer — see
+  [issue #20](https://github.com/Nino6689/hass-anycubic/issues/20).
 
 ---
 

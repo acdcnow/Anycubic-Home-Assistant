@@ -8,6 +8,27 @@ fork tracks: anything before 2.9.6 is upstream's, and is recorded in
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Anycubic Workbench card (`custom:anycubic-workbench-card`)**, a dashboard card laid out
+  like the Anycubic Slicer Next Workbench: Print task (progress bar, Pause/Resume, End with
+  confirmation, Task details dialog), Control (nozzle, hotbed, box light, fans, chamber
+  temperature, speed mode), Device Info (printer and ACE carousel pages), Camera (LAN/Cloud
+  switch, click-to-play, fullscreen), Material Management (ACE spools and drying dialog) and
+  Axis Move (step sizes, XY dial, Z column, home, release motors). Includes a visual editor
+  and English/German translations; bundled at frontend version `0.3.0`.
+- **Camera troubleshooting guide** in the README, covering the research into the Anycubic HA
+  camera issue: integration must be configured, HTTPS/localhost required for WebRTC, cloud
+  camera vs LAN camera limits, the most-recent-session rule, and tested alternatives.
+
+### Changed
+
+- **Synced with upstream `Nino6689/hass-anycubic` 2.9.12**, bringing the AWS Kinesis Video
+  cloud-camera fix (#49), chamber temperature sensor, Kobra X/4 206 stream proxy, energy and
+  Spoolman improvements, and per-slot filament usage. `anycubic-cloud-api` is now 0.4.38.
+
 ## [2.9.6] - 2026-10-14
 
 ### Fixed

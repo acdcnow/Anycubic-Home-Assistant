@@ -15,6 +15,130 @@
     }
   },
   "card": {
+    "workbench": {
+      "title": "Anycubic Workbench",
+      "no_printer": "Kein Anycubic-Drucker gefunden. Bitte zuerst die Integration „Anycubic Cloud & LAN“ einrichten oder aktivieren.",
+      "power": "Druckerstrom",
+      "panels": {
+        "print_task": "Druckauftrag",
+        "control": "Steuerung",
+        "device_info": "Geräteinfo",
+        "camera": "Kamera",
+        "material": "Materialverwaltung",
+        "axis_move": "Achsen bewegen"
+      },
+      "print_task": {
+        "no_job": "Kein aktiver Druck",
+        "layers": "Schichten",
+        "remaining": "Verbleibend",
+        "eta": "Fertig ca.",
+        "pause": "Pause",
+        "resume": "Fortsetzen",
+        "stop": "Beenden",
+        "confirm_stop": "Beenden bestätigen"
+      },
+      "task_details": {
+        "title": "Auftragsdetails",
+        "file_information": "Dateiinformationen",
+        "parameters": "Parameter",
+        "dimensions": "Abmessungen",
+        "layers": "Schichten",
+        "estimated_time": "Geschätzte Zeit",
+        "estimated_consumption": "Geschätzter Verbrauch",
+        "basic": "Basis",
+        "layer_height": "Schichthöhe",
+        "infill": "Füllung",
+        "brim_type": "Betthaftung",
+        "slicer": "Slicer",
+        "printer_profile": "Druckerprofil",
+        "temperature": "Temperatur",
+        "hotbed": "Heizbett",
+        "nozzle": "Düse",
+        "cooling_fan": "Bauteillüfter",
+        "speed": "Geschwindigkeit",
+        "travel_speed": "Verfahrgeschwindigkeit",
+        "print_speed": "Druckgeschwindigkeit",
+        "close": "Schließen",
+        "no_details": "Für diesen Auftrag sind keine Slicer-Details verfügbar."
+      },
+      "control": {
+        "nozzle": "Düse",
+        "hotbed": "Heizbett",
+        "box_light": "Gehäuselicht",
+        "on": "EIN",
+        "off": "AUS",
+        "model_fan": "Bauteillüfter",
+        "aux_fan": "Zusatzlüfter",
+        "circulation": "Umluft",
+        "chamber": "Bauraum",
+        "speed_mode": "Geschwindigkeit"
+      },
+      "device_info": {
+        "model": "Modell",
+        "serial": "Drucker-ID",
+        "firmware": "Firmware",
+        "update_available": "Update verfügbar",
+        "ready": "Bereit",
+        "temperature": "Temperatur",
+        "humidity": "Luftfeuchte",
+        "previous": "Vorheriges Gerät",
+        "next": "Nächstes Gerät",
+        "page": "Seite"
+      },
+      "camera": {
+        "none": "Keine Kamera-Entität gefunden. LAN-Modus nutzen oder Anycubic Cloud & LAN auf v2.9.11+ aktualisieren (AWS-IVS-Cloudkameras).",
+        "start": "Livebild starten",
+        "stop": "Livebild stoppen",
+        "fullscreen": "Vollbild",
+        "local": "LAN",
+        "cloud": "Cloud",
+        "preview_alt": "Druckvorschau",
+        "insecure": "Die Cloudkamera nutzt WebRTC und benötigt HTTPS oder localhost. Bitte Home Assistant über HTTPS öffnen.",
+        "unavailable": "Kamera nicht verfügbar",
+        "hint_cloud": "Auf Play tippen, um den Livestream zu starten. Anycubic Slicer Next oder die Handy-App schließen, falls er nicht startet — Anycubic gibt die Kamera an die zuletzt anfragende Sitzung."
+      },
+      "material": {
+        "no_ace": "Keine ACE-Materialeinheit erkannt.",
+        "drying": "Trocknen",
+        "drying_on": "Trocknen",
+        "drying_settings": "Trocknungseinstellungen"
+      },
+      "axis": {
+        "home_all": "Alle Achsen nullen",
+        "release": "Motoren lösen",
+        "request_position": "Kopfposition abfragen",
+        "home_xy": "X und Y nullen",
+        "home_z": "Z-Achse nullen",
+        "z_up": "Z nach oben",
+        "z_down": "Z nach unten",
+        "position": "Position",
+        "printing_disabled": "Achsenbewegungen sind während des Drucks deaktiviert.",
+        "refused": "Letzte Bewegung abgelehnt. Z zuerst separat nullen.",
+        "moving": "Bewegt…",
+        "note": "Die Achsensteuerung aktiviert die Fernüberwachung. Auf Düsen-Bett-Abstand achten, um eine Kollision zu vermeiden."
+      },
+      "configure": {
+        "labels": {
+          "printer_id": "Drucker",
+          "cameraEntityId": "Kamera-Entität (optional)",
+          "lightEntityId": "Licht-Entität (Fallback)",
+          "powerEntityId": "Stromschalter (optional)",
+          "cameraAutoStart": "Kamera automatisch starten",
+          "showPrintTask": "Panel „Druckauftrag“ anzeigen",
+          "showControl": "Panel „Steuerung“ anzeigen",
+          "showDeviceInfo": "Panel „Geräteinfo“ anzeigen",
+          "showCamera": "Panel „Kamera“ anzeigen",
+          "showMaterial": "Panel „Materialverwaltung“ anzeigen",
+          "showAxisMove": "Panel „Achsen bewegen“ anzeigen",
+          "use_24hr": "24-Stunden-Zeit verwenden",
+          "round": "Werte runden",
+          "temperatureUnit": "Temperatureinheit"
+        },
+        "helpers": {
+          "cameraAutoStart": "Startet den Livestream sofort beim Laden der Karte. Die Cloudkamera kann den Stream dem Slicer oder der Handy-App wegnehmen, daher ist dies standardmäßig aus."
+        }
+      }
+    },
     "buttons": {
       "print_settings": "Druckeinstellungen",
       "dry": "Trocknen",

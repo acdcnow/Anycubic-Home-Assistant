@@ -311,7 +311,20 @@ export interface AnycubicCardConfig {
   printerArt?: PrinterArtType;
   showMoveButtons?: boolean;
   showControls?: boolean;
+  noCamera?: boolean;
   sections?: CardSectionType[];
+}
+
+/** Slicer Next Workbench layout. Same printer and entity options as the
+ *  regular Anycubic card, plus per-panel toggles and explicit camera opt-in. */
+export interface AnycubicWorkbenchCardConfig extends AnycubicCardConfig {
+  cameraAutoStart?: boolean;
+  showPrintTask?: boolean;
+  showControl?: boolean;
+  showDeviceInfo?: boolean;
+  showCamera?: boolean;
+  showMaterial?: boolean;
+  showAxisMove?: boolean;
 }
 
 /** Which surface the hero area shows. `Auto` never starts the camera on its own:

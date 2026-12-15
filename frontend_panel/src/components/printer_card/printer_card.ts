@@ -28,6 +28,7 @@ import {
 
 import "./card/card.ts";
 import "./configure/configure.ts";
+import "./workbench/workbench_card.ts";
 
 window.console.info(
   `%c ANYCUBIC-CARD %c v${pkgjson.version} `,

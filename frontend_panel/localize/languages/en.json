@@ -15,6 +15,130 @@
     }
   },
   "card": {
+    "workbench": {
+      "title": "Anycubic Workbench",
+      "no_printer": "No Anycubic printer found. Add or enable the Anycubic Cloud & LAN integration first.",
+      "power": "Printer power",
+      "panels": {
+        "print_task": "Print task",
+        "control": "Control",
+        "device_info": "Device Info",
+        "camera": "Camera",
+        "material": "Material Management",
+        "axis_move": "Axis Move"
+      },
+      "print_task": {
+        "no_job": "No active print",
+        "layers": "Layers",
+        "remaining": "Remaining",
+        "eta": "Est. Completion",
+        "pause": "Pause",
+        "resume": "Resume",
+        "stop": "End",
+        "confirm_stop": "Confirm end"
+      },
+      "task_details": {
+        "title": "Task details",
+        "file_information": "File Information",
+        "parameters": "Parameters",
+        "dimensions": "Dimensions",
+        "layers": "Layers",
+        "estimated_time": "Estimated Time",
+        "estimated_consumption": "Estimated Consumption",
+        "basic": "Basic",
+        "layer_height": "Layer Height",
+        "infill": "Infill",
+        "brim_type": "Bed Adhesion",
+        "slicer": "Slicer",
+        "printer_profile": "Printer Profile",
+        "temperature": "Temperature",
+        "hotbed": "Hotbed",
+        "nozzle": "Nozzle",
+        "cooling_fan": "Cooling Fan",
+        "speed": "Speed",
+        "travel_speed": "Travel Speed",
+        "print_speed": "Print Speed",
+        "close": "Close",
+        "no_details": "No slicer details are available for this job."
+      },
+      "control": {
+        "nozzle": "Nozzle",
+        "hotbed": "Hotbed",
+        "box_light": "Box Light",
+        "on": "ON",
+        "off": "OFF",
+        "model_fan": "Model Fan",
+        "aux_fan": "Aux. Fan",
+        "circulation": "Circulation",
+        "chamber": "Chamber",
+        "speed_mode": "Speed Mode"
+      },
+      "device_info": {
+        "model": "Model",
+        "serial": "Printer ID",
+        "firmware": "Firmware",
+        "update_available": "Update available",
+        "ready": "Ready",
+        "temperature": "Temperature",
+        "humidity": "Humidity",
+        "previous": "Previous device",
+        "next": "Next device",
+        "page": "Page"
+      },
+      "camera": {
+        "none": "No camera entity found. Use LAN Mode, or update Anycubic Cloud & LAN to v2.9.11+ for AWS IVS cloud cameras.",
+        "start": "Start live view",
+        "stop": "Stop live view",
+        "fullscreen": "Fullscreen",
+        "local": "LAN",
+        "cloud": "Cloud",
+        "preview_alt": "Print preview",
+        "insecure": "The cloud camera uses WebRTC and needs HTTPS or localhost. Open Home Assistant via HTTPS.",
+        "unavailable": "Camera unavailable",
+        "hint_cloud": "Tap play to start the live stream. Close Anycubic Slicer Next or the phone app if it does not start — Anycubic gives the camera to whichever session asked last."
+      },
+      "material": {
+        "no_ace": "No ACE material unit detected.",
+        "drying": "Drying",
+        "drying_on": "Drying",
+        "drying_settings": "Drying settings"
+      },
+      "axis": {
+        "home_all": "Home all axes",
+        "release": "Release motors",
+        "request_position": "Request head position",
+        "home_xy": "Home X and Y",
+        "home_z": "Home Z axis",
+        "z_up": "Move Z up",
+        "z_down": "Move Z down",
+        "position": "Position",
+        "printing_disabled": "Axis moves are disabled while printing.",
+        "refused": "Last move was refused. Home Z on its own before moving Z.",
+        "moving": "Moving…",
+        "note": "Axis control enables remote monitoring. Watch the nozzle-bed distance to avoid collision."
+      },
+      "configure": {
+        "labels": {
+          "printer_id": "Printer",
+          "cameraEntityId": "Camera entity (optional)",
+          "lightEntityId": "Light entity (fallback)",
+          "powerEntityId": "Power switch (optional)",
+          "cameraAutoStart": "Start camera automatically",
+          "showPrintTask": "Show Print task panel",
+          "showControl": "Show Control panel",
+          "showDeviceInfo": "Show Device Info panel",
+          "showCamera": "Show Camera panel",
+          "showMaterial": "Show Material Management panel",
+          "showAxisMove": "Show Axis Move panel",
+          "use_24hr": "Use 24-hour time",
+          "round": "Round values",
+          "temperatureUnit": "Temperature unit"
+        },
+        "helpers": {
+          "cameraAutoStart": "Starts the live stream as soon as the card loads. The cloud camera can take the stream away from the slicer or phone app, so this is off by default."
+        }
+      }
+    },
     "buttons": {
       "print_settings": "Print Settings",
       "dry": "Dry",
