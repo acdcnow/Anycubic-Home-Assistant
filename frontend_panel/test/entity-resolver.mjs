@@ -8,11 +8,13 @@
  *
  * Run: node test/entity-resolver.mjs   (esbuild-bundled helpers)
  */
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const { getStrictMatchingEntity, getMatchingEntity } = await import(join(here, '.build', 'helpers.js'));
+// A bare Windows path ("C:\\...") is not a valid ESM specifier; file URLs work
+// on every platform.
+const { getStrictMatchingEntity, getMatchingEntity } = await import(pathToFileURL(join(here, '.build', 'helpers.js')).href);
 
 const problems = [];
 let cases = 0;
@@ -88,7 +90,9 @@ expect('no-keys/suffix-fallback',
 // of an id is the cloud's own name and is never localized), and an unknown
 // prefix no longer stops the translation-key match.
 // ---------------------------------------------------------------------------
-const { getPrinterEntityIdPart, getPrinterCameras } = await import(join(here, '.build', 'helpers.js'));
+const { getPrinterEntityIdPart, getPrinterCameras } = await import(
+  pathToFileURL(join(here, '.build', 'helpers.js')).href
+);
 
 // A realistic German registry: device-name half English, entity half German.
 const DE_FULL = {

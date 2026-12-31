@@ -22,12 +22,27 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Camera troubleshooting guide** in the README, covering the research into the Anycubic HA
   camera issue: integration must be configured, HTTPS/localhost required for WebRTC, cloud
   camera vs LAN camera limits, the most-recent-session rule, and tested alternatives.
+- **Whole-integration test harness** in `harness/` (`python harness/run.py`): creates
+  `.venv-test`, installs the CI dependencies plus the manifest pins, and runs ruff, mypy
+  (where compatible), the frontend entity-resolver test and the full pytest suite with the
+  95% coverage gate. Includes Windows shims for the POSIX-only Home Assistant test plugin
+  and `tests/test_integration_harness.py`, an end-to-end scenario covering setup, every
+  platform, devices, actions, entity services, the frontend panel/card, reload and unload.
+- **Run findings** in [`docs/FINDINGS.md`](docs/FINDINGS.md): upstream sync state (2.9.12;
+  dev 2.9.13b1 not merged), camera research, and the list of what else has to go in and how
+  (frontend package gap, HA 2026.10 deprecations, open upstream issues).
+- **Standalone HACS card repo** [`acdcnow/anycubix_advanced_ha`](https://github.com/acdcnow/anycubix_advanced_ha)
+  carrying the frontend source and the built v0.3.0 `anycubix-advanced-card.js`.
 
 ### Changed
 
 - **Synced with upstream `Nino6689/hass-anycubic` 2.9.12**, bringing the AWS Kinesis Video
   cloud-camera fix (#49), chamber temperature sensor, Kobra X/4 206 stream proxy, energy and
   Spoolman improvements, and per-slot filament usage. `anycubic-cloud-api` is now 0.4.38.
+- **Windows test-suite fixes**: `tests/test_controls.py` no longer uses the deprecated
+  `device_registry.devices.values()` mapping (HA 2026.10 reports it as an error), and
+  `frontend_panel/test/entity-resolver.mjs` loads the bundle through a `file://` URL so it
+  runs on Windows.
 
 ## [2.9.6] - 2026-10-14
 

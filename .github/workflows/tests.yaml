@@ -31,12 +31,12 @@ jobs:
           pip install $(python -c "import json;print(' '.join(json.load(open('custom_components/anycubic_cloud/manifest.json'))['requirements']))")
 
       - name: Lint
-        run: ruff check custom_components tests
+        run: ruff check custom_components tests harness
 
       # The integration predates ruff format; reformatting it wholesale would
       # bury real changes in noise, so for now only new code is format-checked.
       - name: Format check (tests)
-        run: ruff format --check tests
+        run: ruff format --check tests harness
 
       - name: Types
         run: mypy custom_components/anycubic_cloud

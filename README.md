@@ -50,6 +50,7 @@
 | 🎮 **Full control** | Preheat a **cold** printer, jog the axes, release the motors, run the fans, dry a spool, feed and retract — [all as entities](#-controlling-the-printer) |
 | 🃏 **A card for your dashboard** | Camera, progress, controls and filament in one place — [nothing to install](#-the-anycubic-card), it's in the card picker |
 | 🖥️ **Workbench card** | A second card laid out like the Anycubic Slicer Next Workbench: print task, control, device info, camera, material management and axis move — [config](#-workbench-card-anycubic-slicer-next-layout) |
+| 🧪 **Whole-integration test harness** | One command runs the full suite against the captured Kobra S1 + ACE Pro payload — [harness/README.md](harness/README.md) |
 | 🖼️ **Live preview** | The job preview image, as a camera-style entity |
 | 📈 **Lifetime stats** | Total filament used, total print time and print count |
 | 📷 **Camera** | The printer's own video, on **either** connection — [WebRTC over the cloud, or the stream straight off the printer locally](#-watching-the-printer) |
@@ -171,6 +172,7 @@ for real. Until then I'd rather be upfront about the gap than imply coverage I d
 - [Troubleshooting](#troubleshooting)
 - [🔐 Security](#-security)
 - [📦 Changes from upstream](#-changes-from-upstream)
+- [🧪 Testing the whole integration](#-testing-the-whole-integration)
 - [🧭 Roadmap](#-roadmap)
 - [Translating](#translating)
 - [Credits](#credits)
@@ -1085,6 +1087,14 @@ session from your phone. `noCamera: true` hides the camera panel entirely.
 
 The layout uses CSS container queries: three columns on a wide dashboard, two on a tablet and a
 single column on a phone.
+
+> **Where the Workbench card ships today.** The integration serves the upstream
+> `anycubic-cloud-frontend` PyPI package (`0.2.2`), whose `anycubic-card.js` predates the
+> Workbench card; HACS installs only `custom_components/anycubic_cloud`, not
+> `frontend_panel/dist/`. The built v0.3.0 bundle (both cards) is published as a HACS dashboard
+> resource in [`acdcnow/anycubix_advanced_ha`](https://github.com/acdcnow/anycubix_advanced_ha)
+> until the frontend package is republished from this fork. What else has to go in and how is
+> recorded in [docs/FINDINGS.md](docs/FINDINGS.md#31-the-integration-does-not-serve-the-workbench-card-yet-frontend-packaging-gap).
 
 ### 🎨 The animated printer
 
@@ -2023,6 +2033,30 @@ for what landed when.
 | `Client(CallbackAPIVersion.VERSION1, …)` | paho-mqtt 2.x requires it; falls back gracefully on 1.x |
 | `iot_class` → `cloud_push` | The integration receives live MQTT push, not just polling |
 | Hassfest fixes, brand assets, repo URLs | File-selector `accept:`, no URLs in strings, HACS icon, codeowners |
+
+---
+
+## 🧪 Testing the whole integration
+
+The whole suite runs from one command on Linux, macOS and Windows:
+
+```bash
+python harness/run.py
+```
+
+The harness creates `.venv-test/`, installs the same dependencies as the
+**Tests** workflow plus the packages `manifest.json` pins, then runs `ruff`,
+`mypy` (where the installed Home Assistant still uses voluptuous schemas), the
+frontend entity-resolver test and `pytest tests` with the 95% coverage gate.
+`tests/test_integration_harness.py` walks one config entry through setup, every
+platform, devices, the action layer, an entity service call, reload and unload.
+Windows-only shims for the POSIX-first Home Assistant test plugin live in
+`harness/` and are documented in [harness/README.md](harness/README.md).
+
+On this machine the harness ran **1052 tests (2 skipped), 96.86% coverage**, with
+the frontend resolver's 33 cases passing. The findings from the upstream sync,
+the camera investigation and the list of what still has to go in — and how — are
+in [docs/FINDINGS.md](docs/FINDINGS.md).
 
 ---
 
