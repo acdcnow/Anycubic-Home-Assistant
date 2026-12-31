@@ -8,11 +8,31 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Nino6689/hass-anycubic/releases/latest"><img src="https://img.shields.io/github/v/release/Nino6689/hass-anycubic?style=for-the-badge&color=41BDF5" alt="Release"></a>
+  <a href="https://github.com/acdcnow/Anycubic-Home-Assistant/releases/latest"><img src="https://img.shields.io/github/v/release/acdcnow/Anycubic-Home-Assistant?style=for-the-badge&color=41BDF5" alt="Fork release"></a>
+  <a href="https://github.com/Nino6689/hass-anycubic/releases/latest"><img src="https://img.shields.io/github/v/release/Nino6689/hass-anycubic?style=for-the-badge&color=41BDF5" alt="Upstream release"></a>
   <a href="https://github.com/hacs/default/pull/7780"><img src="https://img.shields.io/badge/HACS-Default-41BDF5?style=for-the-badge&logo=home-assistant&logoColor=white" alt="In the HACS default catalog"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL_3.0-blue?style=for-the-badge" alt="Licence"></a>
   <a href="https://buymeacoffee.com/nino6689"><img src="https://img.shields.io/badge/buy_me_a_coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee"></a>
 </p>
+
+---
+
+> ### 🔖 Fork release v2.9.12.1
+>
+> This is the **`acdcnow` fork** of [Nino6689/hass-anycubic](https://github.com/Nino6689/hass-anycubic),
+> synced with upstream **v2.9.12** and released as **v2.9.12.1** with the fork's own additions:
+>
+> - **Anycubic Workbench card** (`custom:anycubic-workbench-card`) — the Slicer Next Workbench
+>   layout as a dashboard card, see [the Workbench card](#-workbench-card-anycubic-slicer-next-layout)
+> - **Whole-integration test harness** — `python harness/run.py`, see [testing](#-testing-the-whole-integration)
+> - **Run findings and next steps** — [docs/FINDINGS.md](docs/FINDINGS.md)
+> - **Architecture documentation (wiki)** — [Architecture Concept Document (ACD)](https://github.com/acdcnow/Anycubic-Home-Assistant/wiki/Architecture-Concept-Document)
+>   · [Software Design Document (SDD)](https://github.com/acdcnow/Anycubic-Home-Assistant/wiki/Software-Design-Document)
+>
+> Install this fork through **HACS → Custom repositories** —
+> `https://github.com/acdcnow/Anycubic-Home-Assistant`, category *Integration*.
+> Release notes: [v2.9.12.1](https://github.com/acdcnow/Anycubic-Home-Assistant/releases/tag/v2.9.12.1)
+> · [CHANGELOG.md](CHANGELOG.md#29121---2026-12-31).
 
 ---
 
@@ -173,6 +193,7 @@ for real. Until then I'd rather be upfront about the gap than imply coverage I d
 - [🔐 Security](#-security)
 - [📦 Changes from upstream](#-changes-from-upstream)
 - [🧪 Testing the whole integration](#-testing-the-whole-integration)
+- [🏗️ Architecture and design (wiki)](#-architecture-and-design-wiki)
 - [🧭 Roadmap](#-roadmap)
 - [Translating](#translating)
 - [Credits](#credits)
@@ -2057,6 +2078,21 @@ On this machine the harness ran **1053 tests (2 skipped), 96.86% coverage**, wit
 the frontend resolver's 33 cases passing. The findings from the upstream sync,
 the camera investigation and the list of what still has to go in — and how — are
 in [docs/FINDINGS.md](docs/FINDINGS.md).
+
+---
+
+## 🏗️ Architecture and design (wiki)
+
+The architecture and design of the integration are documented in the repository wiki:
+
+| Document | Audience | Contents |
+| --- | --- | --- |
+| [Architecture Concept Document (ACD)](https://github.com/acdcnow/Anycubic-Home-Assistant/wiki/Architecture-Concept-Document) | Users, maintainers, reviewers | Purpose, stakeholders, goals, system context, constraints, component overview, runtime, security, reliability, compatibility, decisions, risks |
+| [Software Design Document (SDD)](https://github.com/acdcnow/Anycubic-Home-Assistant/wiki/Software-Design-Document) | Developers | Module map, coordinator data model, config/options flow, devices and entities, MQTT/LAN/camera flows, filaments and energy, services, diagnostics, tests, extension guide |
+
+The design covers the fork's additions too: the Anycubic Workbench card, the entity
+resolver in `frontend_panel`, the `anycubic-cloud-frontend` packaging boundary and the
+whole-integration test harness.
 
 ---
 

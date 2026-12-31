@@ -13,7 +13,7 @@ how**, so the next run does not have to rediscover it.
 | Ref | Commit | Contents |
 | --- | --- | --- |
 | `upstream/main` | `784109d` (v2.9.12) | per-slot filament used for Spoolman, AWS Kinesis Video cloud camera (2.9.11), chamber temperature (2.9.9), Kobra X/4 206 stream proxy; `anycubic-cloud-api==0.4.38`, `anycubic-cloud-frontend==0.2.2` |
-| this fork `main` | `a620c41` + `08c7e60` + harness/findings commits | upstream v2.9.12, fork card guards (`0.2.3b1`), **Anycubic Workbench card** (`frontend_panel` v0.3.0), test harness, this document |
+| this fork `main` | `a620c41` + `08c7e60` + harness/findings commits, released as **v2.9.12.1** (`manifest.json` version `2.9.12.1`) | upstream v2.9.12, fork card guards (`0.2.3b1`), **Anycubic Workbench card** (`frontend_panel` v0.3.0), test harness, this document, wiki ACD + SDD |
 | `upstream/dev` | `95f786d` | v2.9.13b1: slots 5–8 for a second ACE (#51) + README note on Kobra X SKU (#50) — **not merged** (pre-release branch) |
 | `upstream/beta/3.0` | `eb763af` (3.0.0-beta.7) | clean-room 3.0 rewrite (MIT) — separate line, not part of this fork |
 

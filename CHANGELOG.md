@@ -4,11 +4,17 @@ All notable changes to this integration. The version numbers follow upstream
 [Nino6689/hass-anycubic](https://github.com/Nino6689/hass-anycubic), which this
 fork tracks: anything before 2.9.6 is upstream's, and is recorded in
 [upstream's releases](https://github.com/Nino6689/hass-anycubic/releases).
+Fork-only releases add one component to the upstream version (`2.9.12.1` is the
+first fork release on top of upstream `2.9.12`) so HACS offers them as an update
+over the upstream release.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.9.12.1] - 2026-12-31
+
+First fork release on top of upstream **2.9.12**: the Anycubic Workbench card, the
+whole-integration test harness, the run findings and the wiki architecture documentation.
 
 ### Added
 
@@ -33,6 +39,12 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   (frontend package gap, HA 2026.10 deprecations, open upstream issues).
 - **Standalone HACS card repo** [`acdcnow/anycubix_advanced_ha`](https://github.com/acdcnow/anycubix_advanced_ha)
   carrying the frontend source and the built v0.3.0 `anycubix-advanced-card.js`.
+- **Wiki documentation**: the
+  [Architecture Concept Document (ACD)](https://github.com/acdcnow/Anycubic-Home-Assistant/wiki/Architecture-Concept-Document)
+  and the
+  [Software Design Document (SDD)](https://github.com/acdcnow/Anycubic-Home-Assistant/wiki/Software-Design-Document),
+  linked from the README, covering the integration's context, runtime architecture, module
+  map, data model, flows, compatibility and tests.
 
 ### Changed
 
@@ -43,6 +55,20 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   `device_registry.devices.values()` mapping (HA 2026.10 reports it as an error), and
   `frontend_panel/test/entity-resolver.mjs` loads the bundle through a `file://` URL so it
   runs on Windows.
+- **Manifest version `2.9.12.1`** — fork-only increment over upstream `2.9.12` (the only
+  code change relative to upstream is the fork's card, harness and docs).
+
+### Notes
+
+- The integration still serves the upstream `anycubic-cloud-frontend` PyPI package
+  (`0.2.2`), whose card predates the Workbench card; the new card is published as a HACS
+  dashboard resource in [`acdcnow/anycubix_advanced_ha`](https://github.com/acdcnow/anycubix_advanced_ha)
+  until the frontend package is republished. See
+  [`docs/FINDINGS.md`](docs/FINDINGS.md#31-the-integration-does-not-serve-the-workbench-card-yet-frontend-packaging-gap).
+- Harness result on the release commit: **1053 tests passed, 2 skipped, 96.86% coverage**,
+  ruff clean, frontend entity-resolver 33/33. `mypy` passes on CI's Python 3.13 stack and
+  is skipped on Home Assistant 2026.10+ (13 pre-existing upstream typing errors against the
+  new `probatio` schemas).
 
 ## [2.9.6] - 2026-10-14
 
