@@ -2053,7 +2053,7 @@ platform, devices, the action layer, an entity service call, reload and unload.
 Windows-only shims for the POSIX-first Home Assistant test plugin live in
 `harness/` and are documented in [harness/README.md](harness/README.md).
 
-On this machine the harness ran **1052 tests (2 skipped), 96.86% coverage**, with
+On this machine the harness ran **1053 tests (2 skipped), 96.86% coverage**, with
 the frontend resolver's 33 cases passing. The findings from the upstream sync,
 the camera investigation and the list of what still has to go in — and how — are
 in [docs/FINDINGS.md](docs/FINDINGS.md).

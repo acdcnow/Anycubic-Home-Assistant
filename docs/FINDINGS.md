@@ -162,7 +162,6 @@ It creates `.venv-test/`, installs the same dependencies as
 `ruff check`, `ruff format --check tests`, `mypy` (when the installed Home Assistant uses
 voluptuous; skipped with a note on HA 2026.10+), the frontend entity-resolver test (Node.js)
 and `pytest tests` with `--cov --cov-fail-under=95`.
-
 Added `tests/test_integration_harness.py` — the whole-integration scenario: setup, every
 platform, devices + ACE child, all `SERVICES` actions registered, an entity service call and
 a `anycubic_cloud.change_print_speed_mode` action reaching the printer, panel/card
@@ -180,12 +179,19 @@ asyncio's loopback socketpair, and normalisation of path separators in
 | `ruff check custom_components tests` | pass |
 | `ruff format --check tests` | 31 files formatted |
 | frontend entity resolver | 33 cases pass |
-| `pytest tests` | **1052 passed, 2 skipped** |
+| `pytest tests` | **1053 passed, 2 skipped** |
 | coverage | **96.86%** (threshold 95%) |
 | `mypy` | skipped (13 pre-existing upstream errors against HA 2026.10 `probatio` stubs; passes in CI's Python 3.13 / HA 2026.2.3 stack) |
 
+**Note on fork Actions:** GitHub disables workflow runs on a forked repository until the
+owner enables them in the fork's **Actions** tab (the workflows show as active, but pushes
+schedule no runs — observed on this fork after the push of `main`). Once enabled there, the
+`Tests` workflow runs the same commands the harness runs locally.
+
 ## 5. Next-run checklist
 
+- [ ] Enable workflows in the fork's GitHub **Actions** tab so `Tests`, `HACS Validation` and
+      `Hassfest Validation` run on push again
 - [ ] Serve the Workbench card through the integration (section 3.1 — publish frontend package
       or vendor `frontend_panel/dist` and bump hashes)
 - [ ] Merge `upstream/dev` once 2.9.13 is released (second-ACE slots 5–8, #51)
