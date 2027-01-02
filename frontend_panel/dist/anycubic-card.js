@@ -15599,7 +15599,7 @@
     name: "Anycubic Workbench Card",
     preview: !0,
     description: "Slicer Next Workbench layout: print task, control, device info, camera, material management and axis move."
-  }), window.console.info("%c ANYCUBIC-CARD %c v0.3.0 ", "color: orange; font-weight: bold; background: black", "color: white; font-weight: bold; background: dimgray");
+  }), window.console.info("%c ANYCUBIC-CARD %c v1.0.2 ", "color: orange; font-weight: bold; background: black", "color: white; font-weight: bold; background: dimgray");
   const Ao = Ei();
   function Po(t) {
     var e, i;

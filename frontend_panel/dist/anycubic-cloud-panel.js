@@ -12902,7 +12902,7 @@
     }
   };
   n([yt()], vo.prototype, "_serviceName", void 0), vo = n([Ci("anycubic-view-print-save_in_cloud")], vo);
-  var fo = "0.3.0";
+  var fo = "1.0.2";
   window.console.info(`%c ANYCUBIC-PANEL %c v${fo} `, "color: orange; font-weight: bold; background: black", "color: white; font-weight: bold; background: dimgray"), t.AnycubicCloudPanel = class extends mt {
     constructor() {
       super(...arguments), this.selectedPage = "main", this._handleLocationChange = () => {
